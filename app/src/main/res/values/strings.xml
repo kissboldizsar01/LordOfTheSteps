@@ -1,3 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">LordOfTheSteps</string>
+    <string name="app_name">Lord of the Steps</string>
+
+    <string name="map_title">Térkép</string>
+    <string name="journey_title">Út</string>
+    <string name="waypoints_title">Állomások</string>
+    <string name="time_title">Idő</string>
+    <string name="settings_title">Beállítások</string>
+
+    <string name="map_placeholder">Itt jelenik majd meg az útvonal térképe.</string>
+    <string name="journey_placeholder">Itt látod majd a megtett és a hátralévő utat.</string>
+    <string name="waypoints_placeholder">Itt lesz az útvonal állomásainak listája.</string>
+    <string name="time_placeholder">Itt látod majd, mióta vagy úton.</string>
+    <string name="settings_placeholder">Itt lesznek az app beállításai.</string>
+
+    <string name="action_back">Vissza</string>
 </resources>

@@ -1,34 +1,18 @@
 package hu.boldizsar.lordofthesteps.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 
-// Set of Material typography styles to start with
-val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
+private val Default = Typography()
+private val TitleFont = FontFamily.Serif
+
+/** Serif for headings, the system font for data and body text. */
+internal val AppTypography = Default.copy(
+    displayLarge = Default.displayLarge.copy(fontFamily = TitleFont),
+    displayMedium = Default.displayMedium.copy(fontFamily = TitleFont),
+    displaySmall = Default.displaySmall.copy(fontFamily = TitleFont),
+    headlineLarge = Default.headlineLarge.copy(fontFamily = TitleFont),
+    headlineMedium = Default.headlineMedium.copy(fontFamily = TitleFont),
+    headlineSmall = Default.headlineSmall.copy(fontFamily = TitleFont),
+    titleLarge = Default.titleLarge.copy(fontFamily = TitleFont),
 )
