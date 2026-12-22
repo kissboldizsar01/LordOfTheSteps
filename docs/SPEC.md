@@ -1,6 +1,6 @@
 # Lord of the Steps – részletes specifikáció
 
-Verzió: 1.1 · 2026-12-22 · Platform: Android (Kotlin, Jetpack Compose) · Céltelefon: Samsung Galaxy A26 · Saját, magáncélú használat
+Verzió: 1.2 · 2026-12-22 · Platform: Android (Kotlin, Jetpack Compose) · Céltelefon: Samsung Galaxy A26 · Saját, magáncélú használat
 
 ## 1. Cél és keretek
 
@@ -25,7 +25,7 @@ Az app a telefon lépésszámlálójából valódi megtett távolságot számol,
 | Automatikus szinkron más appokból és eszközökről | Igen | Alapból a telefon lépései, később Health Connect |
 | Kézi távolságbevitel, szerkesztés, törlés | Igen | Ha a telefon nem volt nálad |
 | Headwind/Tailwind: rövidebb vagy hosszabb cél | Nem | Mindig a teljes, 2863 km-es utat kell megtenni |
-| Kezdődátum és időkeret | Igen | Kezdés: alapból most; céldátum: opcionális |
+| Kezdődátum és időkeret | Igen | Kezdés: mindig az „Indulás" pillanata; céldátum: opcionális |
 | Érem a végén | Igen, digitális | Saját tervezésű, az appban |
 | Csapat, közösség, faültetés, vásárlás | Nem | Egyszemélyes app |
 
@@ -94,9 +94,11 @@ Mindig az adatbázisból számoljuk újra; külön futó összeget nem tárolunk
 
 `útvonal_km = min(valódi_km, 2863,0)`. A célon túl megtett táv megmarad az adatbázisban, de a haladást nem növeli.
 
+Célba érés után a lépésgyűjtés az új út indításáig vagy az archiválásig folytatódik; az eltelt idő a célba éréskor megáll.
+
 ### 4.4 Hely az útvonalon
 
-1. Keresd meg azt az `s` szakaszt, ahol `wp[s].km ≤ útvonal_km < wp[s+1].km`. Pontosan az állomás km-énél az állomás már elért.
+1. Keresd meg azt az `s` szakaszt, ahol `wp[s].km ≤ útvonal_km < wp[s+1].km`. Pontosan az állomás km-énél az állomás már elért; az összehasonlítás 1 mm-es tűréssel történik a lebegőpontos hiba miatt.
 2. `arány = (útvonal_km − wp[s].km) / (wp[s+1].km − wp[s].km)`
 3. A jelölő a szakasz rajzolt görbéjén a hossz `arány` részénél áll.
 
@@ -116,6 +118,7 @@ A rajzolt hossz és a km szakaszonként eltérő arányú. Ezért tilos a teljes
 
 - Rendezd időrendbe a lépésblokkokat és a kézi bejegyzéseket, és add össze őket.
 - Abban az elemben, amelyik átlépi az állomás km-ét, lineárisan interpolálj a kezdete és vége között. Kézi bejegyzésnél az érkezés a bejegyzés időpontja.
+- Folyamatban lévő óránál az `endAt` az olvasás ideje, így érkezés nem eshet a jövőbe. Az érkezési idő az óra lezárásáig pontosodhat; emiatt új értesítés nem megy ki.
 - Az érkezések **levezetett adatok**: kézi bejegyzés törlése vagy módosítása után újraszámolódnak. Ha egy állomás emiatt visszazárul, az értesítési jelölése is törlődik.
 
 ## 5. Lépésszámlálás
@@ -135,21 +138,21 @@ Alapforrás: **Recording API on mobile** (`LocalRecordingClient`, Google Play se
 
 **Mikor fut:** app előtérbe kerülésekor, lehúzásos frissítésre, és óránként WorkManagerrel. Egyszerre csak egy szinkron futhat (`Mutex`).
 
-1. Ellenőrizd az engedélyt és a Play services verzióját. Hiba esetén állítsd be a megfelelő állapotot, de a meglévő adatot ne töröld.
+1. Ellenőrizd az engedélyt és a Play services verzióját (`LOCAL_RECORDING_CLIENT_STEPS_MIN_VERSION_CODE`). Hiba esetén állítsd be a megfelelő állapotot, de a meglévő adatot ne töröld.
 2. Hívd meg a `subscribe(TYPE_STEP_COUNT_DELTA)` műveletet. Soha ne hívj `unsubscribe`-ot szinkron közben, mert utána a gyűjtött adat nem olvasható.
 3. Olvasási ablak kezdete: `max(út kezdete, utolsó sikeres szinkron − 24 óra, most − 9 nap)`, egész órára lefelé kerekítve. Az út kezdeténél korábbra nem mehet.
-4. Ha az ablak az út kezdetével indul, az első töredékórát külön kérésben olvasd (`út kezdete → következő egész óra`), utána órás `bucketByTime` jöjjön.
+4. Ha az ablak az út kezdetével indul, az első töredékórát külön kérésben olvasd (`út kezdete → következő egész óra`), utána órás `bucketByTime` jöjjön. A tartományok ezredmásodpercben sem fedhetik egymást, mert a kérés kezdete és vége is beleértendő.
 5. Minden órát `upsert`-tel ments, `startAt` egyedi kulccsal: `új lépés = max(tárolt, olvasott)`. Így az ismételt olvasás nem dupláz, a csonka olvasás nem csökkent.
 6. Új blokknál rögzítsd az aktuális lépéshosszt; meglévőnél a tárolt lépéshosszal számold újra a távolságot.
 7. Számold ki az állomások elérését, küldd el az értesítéseket, és csak ezután mentsd a `lastSuccessfulSync` értéket.
 
 **24 órás átfedés:** a szolgáltatás késve is írhat be lépéseket.
 **9 nap 10 helyett:** az ablak szélén lévő adat olvasás közben is lejárhat.
-**Ha 10 napnál tovább nem fut szinkron:** az app jelezze, melyik időszak hiányzik, és ajánlja fel a kézi pótlást.
+**Ha 9 napnál tovább nem fut szinkron:** az olvasási ablak már nem fedi le a teljes kiesést, ezért az app jelezze, melyik időszak hiányzik, és ajánlja fel a kézi pótlást.
 
 ### 5.3 Élő kijelzés
 
-Nyitott térképnél a `TYPE_STEP_COUNTER` a legutóbbi szinkron óta megtett lépéseket mutatja. Ez csak kijelzés, sosem kerül adatbázisba. A jelölő egy megnyitáson belül nem mozdulhat visszafelé.
+Nyitott térképnél a `TYPE_STEP_COUNTER` a legutóbbi szinkron óta megtett lépéseket mutatja. Ez csak kijelzés, sosem kerül adatbázisba. Az élő adat és a szinkron miatt a jelölő egy megnyitáson belül nem mozdulhat visszafelé: a szinkronizált és a már kiírt érték közül a nagyobb látszik. Kézi bejegyzés törlése vagy szerkesztése után visszamehet.
 
 ### 5.4 Samsung Galaxy A26
 
@@ -164,7 +167,7 @@ Nyitott térképnél a `TYPE_STEP_COUNTER` a legutóbbi szinkron óta megtett l�
 |---|---|
 | Telefon újraindul | Nincs teendő, a következő szinkron pótol |
 | App kényszerített leállítása | A háttérmunka áll; megnyitáskor 10 napig visszamenőleg pótol |
-| Engedély visszavonása | Sáv a térképen „Lépések engedélyezése" gombbal, kézi bevitel működik |
+| Engedély visszavonása | Sáv a térképen „Lépések engedélyezése" gombbal, kézi bevitel működik. A visszavonás a feliratkozást is törli, ezért újraengedélyezéskor azonnal fel kell iratkozni, jelezni a kiesett időszakot és felajánlani a kézi pótlást |
 | Nincs vagy régi Play services | Magyarázat és frissítés gomb, kézi bevitel működik |
 | Időzóna- vagy óraátállítás | Tárolás UTC-ben, napi bontás helyi idő szerint |
 | Rendszeróra visszaállítása | Jövőbeli blokkot ne ments; a szinkronablak vége mindig a jelen |
@@ -197,6 +200,8 @@ Alsó navigáció: **Térkép · Út · Állomások · Idő**. A beállítások 
 - Napi átlag és legjobb nap.
 - Várható érkezés az utolsó 14 nap átlagából. 3 napnál kevesebb adatnál: „Még gyűjtöm az adatokat".
 - Kézi bejegyzések listája, hozzáadás, szerkesztés, törlés megerősítéssel.
+- A kézi bejegyzés csak a km-be számít, a lépésekbe és az aktív napokba nem. Időpontja az indulás és a jelen közé eshet. Az űrlap figyelmeztet: csak akkor add hozzá, ha a telefon nem volt nálad.
+- Ha van céldátum: a dátum és a tartásához szükséges napi km.
 
 ### 6.3 Állomások (Waypointok)
 
@@ -224,7 +229,7 @@ Alsó navigáció: **Térkép · Út · Állomások · Idő**. A beállítások 
 3. Mozgásérzékelési engedély, előtte magyarázat.
 4. Értesítési engedély, kihagyható.
 5. „Soha nem alvó alkalmazások" beállítása, kihagyható.
-6. „Indulás": ekkor rögzül a kezdőidőpont. Az indulás előtti lépések nem számítanak.
+6. „Indulás": ekkor rögzül a kezdőidőpont. Az indulás előtti lépések nem számítanak. A kezdőidőpont csak sikeres feliratkozás után rögzül; ha a feliratkozás nem sikerül, az út ezt jelezve, csak kézi bevitellel indítható.
 
 ### 6.7 Beállítások
 
@@ -242,6 +247,8 @@ Lépéshossz és kalibrálás · értesítések típusonként · csendes órák 
 - Külön csatorna: `waypoints` (magas) és `updates` (alap).
 - Koppintásra az adott állomáslap nyílik.
 - Csendes órákban (alap: 22:00–07:00) nem küldünk; a `notifiedAt` üresen marad, így a következő futás pótolja.
+- Kikapcsolt értesítéstípusnál vagy hiányzó engedélynél az esemény kezeltnek számít, később nem pótoljuk. Pótlás csak csendes óra miatt van.
+- „Közeledsz" nem megy ki olyan állomásról, amelyet már elértél.
 - Az óránkénti háttérmunka miatt az értesítés késhet, energiatakarékos módban egy óránál többet is. A pontos érkezési időt ettől függetlenül a 4.5 szerint számoljuk.
 
 ## 8. Adatmodell (Room)
@@ -252,8 +259,10 @@ Lépéshossz és kalibrálás · értesítések típusonként · csendes órák 
 | `step_bucket` | `id`, `journeyId`, `startAt`, `endAt`, `steps`, `strideM`, `distanceM`, `source`; egyedi: `journeyId + startAt` |
 | `manual_entry` | `id`, `journeyId`, `occurredAt`, `distanceM`, `activityType`, `note?` |
 | `waypoint_state` | `journeyId`, `waypointId`, `reachedAt?`, `notifiedAt?`, `approachNotifiedAt?`, `openedAt?` |
+| `sync_log` | `id`, `ranAt`, `windowStart`, `windowEnd`, `bucketsRead`, `bucketsChanged`, `stopReason?`, `error?`; legfeljebb 50 sor |
+| `missing_period` | `id`, `journeyId`, `startAt`, `endAt`, `resolvedAt?` |
 
-- Beállítások: DataStore (`strideM`, `lastSuccessfulSync`, értesítési kapcsolók, csendes órák, téma, `lastSeenRouteKm`).
+- Beállítások: DataStore (`strideM`, `lastSuccessfulSync`, értesítési kapcsolók, csendes órák, téma, `lastSeenRouteKm`, `heightCm`, `onboardingDone`, `lastWeeklySummaryAt`, `lastWalkReminderAt`).
 - Időpontok: epoch ezredmásodperc UTC-ben. Távolság: méter, `Double`.
 - A séma exportálva; minden változáshoz migráció és migrációs teszt.
 
@@ -291,19 +300,22 @@ interface StepSource {
 |---|---|
 | minSdk | 35 (Android 15); az A26-nál régebbi rendszert nem kell támogatni |
 | targetSdk | 37 (Android 17), ha a 0. fázis nem talál akadályt; különben 36 |
-| compileSdk | 37, mert a Compose 1.12 ezt és legalább AGP 9.1.1-et kér |
-| UI | Compose BOM 2026.11.01, Material 3, Navigation Compose |
-| Lépések | `com.google.android.gms:play-services-fitness:21.2.0` |
+| compileSdk | 37.0, mert a Compose 1.12 ezt és legalább AGP 9.1.1-et kér. A Compose 1.13 (BOM 2026.11.01) már 37.1-et kérne |
+| Kotlin | 2.5.0 |
+| UI | Compose BOM 2026.09.00, Material 3, Navigation Compose |
+| Lépések | `com.google.android.gms:play-services-fitness:21.3.0` |
 | Tárolás | Room (KSP), DataStore |
 | Háttér | WorkManager |
 | JSON | kotlinx.serialization |
 | Teszt | JUnit, coroutines-test, Room in-memory, Compose UI-teszt |
 
-A verziók 2026 decemberi állapotok. Ha az Android Studio sablonja újabb, egymással kompatibilis készletet ad, az az irányadó.
+A verziók 2026 decemberi állapotok. Ha az Android Studio sablonja újabb, egymással kompatibilis készletet ad, az az irányadó. A pontos, jóváhagyott függőséglista: `docs/PLAN.md` 3. pont.
 
 ### Engedélyek
 
-`ACTIVITY_RECOGNITION` és `POST_NOTIFICATIONS`. A könyvtárak által behúzott `INTERNET` engedélyt a manifestben `tools:node="remove"` távolítsa el; ellenőrizni kell, hogy a lépésolvasás így is működik.
+`ACTIVITY_RECOGNITION` és `POST_NOTIFICATIONS`. A könyvtárak által behúzott `INTERNET` engedélyt a manifestben `tools:node="remove"` távolítsa el; ellenőrizni kell, hogy a lépésolvasás így is működik. A WorkManager további engedélyeket hoz (`WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`); ezek közül a `FOREGROUND_SERVICE`-t szintén el kell távolítani.
+
+A felhőmentés és az eszközök közti átvitel ki van kapcsolva (`allowBackup="false"` és `data_extraction_rules.xml`), mentés csak a saját JSON-fájlba készül.
 
 ## 10. Megjelenés
 
@@ -323,7 +335,7 @@ A verziók 2026 decemberi állapotok. Ha az Android Studio sablonja újabb, egym
 
 ## 12. Hibakereső eszközök (csak debug build)
 
-- Lépések hozzáadása: +1000, +10 000, egyéni; tetszőleges időpontra.
+- Lépések hozzáadása: +1000, +10 000, egyéni; tetszőleges időpontra. Csak `FakeStepSource`-ból, külön debug adatbázisba, hogy a hamis érték ne fedje el a valódit.
 - Ugrás a következő állomás elé 1 km-re.
 - Azonnali szinkron, értesítés próbája, csendes órák figyelmen kívül hagyása.
 - Szinkronnapló: utolsó 50 futás ideje, ablaka, olvasott és módosított blokkok száma, hiba.
